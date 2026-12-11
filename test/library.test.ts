@@ -117,10 +117,16 @@ test("memory context matches the Chrome 157 register and execute shape", async (
 
 test("HAR keeps the owner origin and drops everyone else", async () => {
   const owner = new URL("http://127.0.0.1:44731");
-  const parsed = parseHar(JSON.parse(await readFile(path.join(root, "test/fixtures/pantry.har"), "utf8")) as unknown, owner);
+  const raw = await readFile(path.join(root, "test/fixtures/pantry.har"), "utf8");
+  assert.equal(raw.includes("https://cdn.example/collect"), true);
+  assert.equal(raw.includes("third-party-collect"), true);
+  const parsed = parseHar(JSON.parse(raw) as unknown, owner);
   assert.equal(parsed.dropped, 1);
   assert.equal(parsed.calls.some((call) => call.pathname === "/api/cart" && call.method === "POST"), true);
-  assert.equal(JSON.stringify(parsed.calls).includes("do-not-copy"), false);
+  assert.equal(parsed.calls.some((call) => call.pathname === "/collect"), false);
+  const kept = JSON.stringify(parsed.calls);
+  assert.equal(kept.includes("third-party-collect"), false);
+  assert.equal(kept.includes("cdn.example"), false);
 });
 
 test("OpenAPI for another host is refused", () => {

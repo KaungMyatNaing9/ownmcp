@@ -9,17 +9,29 @@ import { generateFromInputs } from "../src/generate/run.ts";
 import { startPantry } from "../demo/server.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const browserArgs = ["--no-sandbox", "--disable-dev-shm-usage"];
+
+async function launchBrowser() {
+  try {
+    return await chromium.launch({
+      channel: "chrome",
+      headless: true,
+      args: browserArgs,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const chromeMissing = message.includes("is not found") || message.includes("executable doesn't exist");
+    if (!chromeMissing) throw error;
+    return chromium.launch({ headless: true, args: browserArgs });
+  }
+}
 
 test("a recorded pantry session generates tools that place an order", { timeout: 60_000 }, async () => {
   const pantry = await startPantry();
   const outDir = await mkdtemp(path.join(tmpdir(), "ownmcp-trace-"));
   const harPath = path.join(outDir, "session.har");
   const tracePath = path.join(outDir, "session.zip");
-  const browser = await chromium.launch({
-    channel: "chrome",
-    headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
-  });
+  const browser = await launchBrowser();
   try {
     const context = await browser.newContext({
       recordHar: { path: harPath, content: "embed" },
