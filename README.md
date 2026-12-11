@@ -64,13 +64,13 @@ Read tools set `readOnlyHint: true`. State-changing tools set `consequentialHint
 
 The demo is a one-page shop: cedar coffee, smoked tea, and clover honey. The basket and orders live in the server process. Checkout records an order and does not charge a card.
 
-`npm test` records a Playwright session against that server (system Chrome), generates tools from the trace, the HAR, `demo/openapi.json`, and `demo/shop.html`, then calls the generated handlers. An unconfirmed `add_to_cart` leaves the basket empty. A confirmed add and `place_order` create an order.
+`npm test` records a Playwright session against that server, generates tools from the trace, the HAR, `demo/openapi.json`, and `demo/shop.html`, then calls the generated handlers. The session uses system Chrome when `channel: "chrome"` is installed. Otherwise it uses the Chromium build Playwright downloads. An unconfirmed `add_to_cart` leaves the basket empty. A confirmed add and `place_order` create an order.
 
 The page also puts `toolname` and `tooldescription` on its two forms. Chrome treats those as declarative tools. The generated script registers the read tools and, if a form already registered the same name, leaves that registration in place. Chrome 157 rejects a duplicate with `InvalidStateError`.
 
 ## Tests
 
-`npm test` is the check that was run for this draft. On 13 November 2026 it reported 14 passing tests and 0 failures. One of those tests spawns `demo/generated/tools.test.ts`, which itself contains 3 tests (labels, the confirmation refusal, and live calls against the demo). Those 3 are not in the 14; they passed as a child process. `npm run typecheck` runs `tsc --noEmit`, including `demo/generated`.
+`npm test` is the check that was run for this draft. On 11 December 2026 it reported 14 passing tests and 0 failures. One of those tests spawns `demo/generated/tools.test.ts`, which itself contains 3 tests (labels, the confirmation refusal, and live calls against the demo). Those 3 are not in the 14; they passed as a child process. `npm run typecheck` runs `tsc --noEmit`, including `demo/generated`.
 
 What that covers:
 
@@ -84,6 +84,38 @@ What that covers:
 - Only `src/api/surface.ts` contains the source text `document.modelContext`.
 
 What that does not cover is listed under Limitations.
+
+## Verify generated output
+
+`npm run generate:demo` rewrites the committed North Pantry files in `demo/generated`. Check that directory before treating the output as reviewed.
+
+`npm test` includes `committed demo output matches a fresh generation`. That test regenerates into `demo/.e2e-out/committed` and compares `tools.ts`, `tools.test.ts`, `browser.js`, `REVIEW.md`, and `manifest.json` with the committed copies. To see the same diff yourself:
+
+```bash
+npm run generate:demo
+git diff -- demo/generated
+```
+
+Read the generated files for these facts:
+
+- `REVIEW.md` names the declared origin, counts requests from other origins, and lists each tool's effect, confirmation, HTTP call, and sources. For this fixture the dropped request is the `https://cdn.example/collect` pageview beacon. Generated files leave that beacon body out.
+- `tools.ts` is the file to review. State-changing tools call `requireConfirmation()` before `fetch`. The URL is `options.baseUrl` plus the tool path.
+- `manifest.json` repeats that list as data. `browser.js` registers the same tools on `document.modelContext`. `node --check demo/generated/browser.js` parses the browser script.
+- `npm run typecheck` typechecks `demo/generated` with the rest of the TypeScript.
+
+To run the generated suite against the demo, start it and point the test at that origin:
+
+```bash
+npm run demo
+```
+
+```bash
+OWNMCP_BASE_URL=http://127.0.0.1:44731 node --test demo/generated/tools.test.ts
+```
+
+That file has 3 tests. The label test and the confirmation refusal do not need a server. The live-call test is skipped until `OWNMCP_BASE_URL` is set. With the server running, a refused add leaves the basket empty, and a confirmed add plus `place_order` create an order.
+
+For another app, pass your recordings to `node src/cli.ts generate` and review the `--out` directory the same way. `npm test` checks the committed North Pantry fixture.
 
 ## Lighthouse
 
